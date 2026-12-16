@@ -15,7 +15,8 @@ limitations in more depth. This file covers what you need to run it.
 ## Prerequisites
 
 - Python 3.11 or newer. Built and tested on **Python 3.14, macOS**.
-- A Stanford AI API Gateway key (`STANFORD_API_KEY`).
+- An OpenAI API key (`OPENAI_API_KEY`), or a key for any OpenAI-compatible gateway (point
+  `LLM_BASE_URL` at it).
 - **No Node.js or npm required** — the frontend is a single static HTML page with vanilla JS, no build step.
 
 ## Setup
@@ -27,7 +28,7 @@ python3 -m venv venv
 source venv/bin/activate
 pip install -r backend/requirements.txt
 cp .env.example .env
-# edit .env and fill in STANFORD_API_KEY
+# edit .env and fill in OPENAI_API_KEY
 ```
 
 **Windows:** activate the venv with `venv\Scripts\activate` instead of `source venv/bin/activate`,
@@ -81,7 +82,15 @@ UI state; screenshots of the three core outcomes are in `screenshots/`.
 
 - Chat: `gpt-4.1` (JSON mode, temperature 0)
 - Embeddings: `text-embedding-ada-002` (1536 dimensions)
-- Both via the **Stanford AI API Gateway** (`https://aiapi-dev.stanford.edu/v1`, OpenAI-compatible), configured with `LLM_MODEL` / `EMBED_MODEL` in `.env`.
+- Called via the OpenAI SDK, configured with `OPENAI_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL` /
+  `EMBED_MODEL` in `.env` — defaults to the official OpenAI API, or point `LLM_BASE_URL` at any
+  OpenAI-compatible gateway.
+
+## Run with your own OpenAI key
+
+By default the app talks to the official OpenAI API: set `OPENAI_API_KEY` in `.env` and leave
+`LLM_BASE_URL` blank. To use a different OpenAI-compatible gateway instead, set `LLM_BASE_URL` to
+its base URL — `OPENAI_API_KEY` is sent as the bearer token either way.
 
 ## AI-assistant usage
 

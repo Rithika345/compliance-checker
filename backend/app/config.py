@@ -12,10 +12,10 @@ from dotenv import load_dotenv
 load_dotenv()
 
 try:
-    STANFORD_API_KEY = os.environ["STANFORD_API_KEY"]
+    OPENAI_API_KEY = os.environ["OPENAI_API_KEY"]
 except KeyError as exc:
-    raise RuntimeError("STANFORD_API_KEY is not set. Copy .env.example to .env and fill it in.") from exc
-LLM_BASE_URL = "https://aiapi-dev.stanford.edu/v1"
+    raise RuntimeError("OPENAI_API_KEY is not set. Copy .env.example to .env and fill it in.") from exc
+LLM_BASE_URL = os.environ.get("LLM_BASE_URL")
 LLM_MODEL = os.environ.get("LLM_MODEL", "gpt-4.1")
 EMBED_MODEL = os.environ.get("EMBED_MODEL", "text-embedding-ada-002")
 EMBED_DIMS = 1536

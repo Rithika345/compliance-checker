@@ -1,6 +1,6 @@
-"""Thin client for the Stanford AI gateway: one function for JSON chat calls,
-one for embeddings. Both retry once on 429/5xx and never log request or
-response content, only status codes and timings.
+"""Thin client for the configured OpenAI-compatible gateway: one function for
+JSON chat calls, one for embeddings. Both retry once on 429/5xx and never log
+request or response content, only status codes and timings.
 """
 
 import json
@@ -17,15 +17,15 @@ from app.config import (
     EMBED_MODEL,
     LLM_BASE_URL,
     LLM_MODEL,
+    OPENAI_API_KEY,
     REQUEST_TIMEOUT_SECONDS,
     RETRY_BACKOFF_SECONDS,
-    STANFORD_API_KEY,
 )
 
 logger = logging.getLogger(__name__)
 
 _client = OpenAI(
-    api_key=STANFORD_API_KEY,
+    api_key=OPENAI_API_KEY,
     base_url=LLM_BASE_URL,
     timeout=REQUEST_TIMEOUT_SECONDS,
     max_retries=0,  # we implement one explicit retry ourselves
