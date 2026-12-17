@@ -1,6 +1,5 @@
 """Pydantic models for everything that crosses a boundary: offline standard
-extraction, online LLM verdicts, and the API request/response shapes. Copied
-from DESIGN_PLAN.md section 4.
+extraction, online LLM verdicts, and the API request/response shapes.
 """
 
 from enum import Enum
@@ -58,8 +57,7 @@ class FindingBatch(BaseModel):
     findings: list[Finding]
 
 
-# Stage 2 escape hatch (DESIGN_PLAN 3.4): retrieval alone confused sibling
-# policies (e.g. Password Protection vs. Password Construction), so gate 2
+# Retrieval alone confused sibling policies (e.g. Password Protection vs. Password Construction), so gate 2
 # shows the LLM the top-3 candidates and lets it pick one or none, instead
 # of only judging the top-1 candidate's plausibility.
 class CandidateSelection(BaseModel):
@@ -98,8 +96,7 @@ class EvaluateResponse(BaseModel):
     model: str
 
 
-# Not in DESIGN_PLAN section 4 (added in Stage 3 for the two GET routes,
-# which also cross the API boundary and so also get a Pydantic model).
+# Used by the two GET routes, which also cross the API boundary and so get a Pydantic model.
 class StandardSummary(BaseModel):
     standard_id: str
     title: str

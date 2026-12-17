@@ -1,7 +1,7 @@
 """Prints the full sorted score vector (every standard) for each of the
-three Stage 4 test inputs, plus the gate 1/gate 2 match decision once
+three test inputs, plus the gate 1/gate 2 match decision once
 MATCH_THRESHOLD is set in app/config.py. Used to pick the threshold
-empirically and to verify Stage 2 before moving on.
+empirically and to check that matching works.
 """
 
 import sys

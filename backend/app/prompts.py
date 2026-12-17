@@ -1,5 +1,5 @@
 """Prompt strings only. No logic lives here so the wording can be reviewed and
-tuned (Stage 1 task 5, Stage 3) without touching call sites.
+tuned without touching call sites.
 """
 
 EXTRACT_REQUIREMENTS_SYSTEM = """You are extracting testable security requirements from one SANS policy document.

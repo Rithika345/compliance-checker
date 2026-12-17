@@ -26,8 +26,8 @@ REQUEST_TIMEOUT_SECONDS = 60
 RETRY_BACKOFF_SECONDS = 2
 MAX_PARALLEL_WORKERS = 4  # drop to 1 and report if 429s appear
 
-# Set from tests/print_scores.py output on the three Stage 4 test inputs
-# (n=3, empirical, not defensible as a precise number -- see DECISIONS.md):
+# Set from tests/print_scores.py output on the three test inputs. With only
+# three samples this is an empirical value, not a precise one. See DECISIONS.md.
 # compliant_procedure.md top score   = 0.8901 (must pass)
 # violations_procedure.md top score  = 0.8650 (must pass)
 # unrelated_document.md top score    = 0.8553 (must fail)
@@ -35,11 +35,11 @@ MAX_PARALLEL_WORKERS = 4  # drop to 1 and report if 429s appear
 # lowest score that must pass (0.8650) and the highest that must fail (0.8553).
 MATCH_THRESHOLD: float = 0.86
 
-MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB, per spec
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB upload limit
 UPLOAD_READ_CHUNK_BYTES = 1024 * 1024  # read uploads in 1 MB chunks so an oversized file is rejected before it is fully buffered
 MIN_EXTRACTED_CHARS = 200  # below this, likely empty or a scanned image
 
-# DESIGN_PLAN 3.3: paragraph groups of roughly 300 words per chunk for retrieval.
+# Chunks are paragraph groups of roughly this many words, sized for retrieval.
 CHUNK_TARGET_WORDS = 300
 
 # Hard upper bound on any single chunk, independent of CHUNK_TARGET_WORDS.

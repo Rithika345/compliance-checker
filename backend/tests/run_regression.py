@@ -1,8 +1,8 @@
-"""Runs all three Stage 4 test inputs directly through the pipeline
+"""Runs all three test inputs directly through the pipeline
 functions (no HTTP), checks match/no-match, and for violations_procedure.md
 checks each planted violation's actual verdict against the table in
 test_inputs/violations_answer_key.md. Prints PASS/FAIL per planted
-violation and an honest count -- it does not inflate the number caught.
+violation and an honest count that does not inflate the number caught.
 """
 
 import sys
