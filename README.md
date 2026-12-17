@@ -136,11 +136,15 @@ The unit tests cover file sniffing, chunking, the quote verifier, result reconci
 
 ## Known limitations
 
-- **Stripped headings can confuse similar policies.** When the compliant procedure is flattened to PDF or DOCX without its headings, the tie-breaker picks Password Construction Guidelines instead of Password Protection Policy, even though the embedding ranked the right one higher. I kept this as an expected failure in `tests/test_known_issues.py` instead of hiding it.
-- **The 0.86 cutoff leaves very little room.** `ada-002` scores most English text between 0.80 and 0.90. On my test files, a real match and an unrelated document are less than 0.01 apart. The threshold comes from three test documents and isn't a number I can defend as general.
-- **Quote checking is substring matching.** A short quote like "accept" would pass if the document said "unacceptable". It also checks that the quote exists, not that it supports the verdict.
-- **One request does everything.** Extraction, matching and verification all happen while the user waits, usually under 20 seconds. The work runs in a thread pool so it doesn't block other requests, but there is no queue, so heavy traffic would hit rate limits.
-- **The library is small.** It has 30 policies from one source, and the 543 requirements were extracted by a model, not written by hand.
+If I flatten the compliant procedure to PDF or DOCX, the headings disappear and the tie-breaker picks Password Construction Guidelines instead of Password Protection Policy, even though the embeddings ranked the right one first. I haven't fixed this. It's an expected failure in `tests/test_known_issues.py` so it stays visible.
+
+The 0.86 cutoff is shaky. `ada-002` puts most English text between 0.80 and 0.90, and on my three test documents the real matches and the unrelated one are less than 0.01 apart. I set the cutoff at the midpoint of that gap, so I wouldn't trust it on documents I haven't tried.
+
+The quote check only proves the text exists in your document. A short quote like "accept" would pass against "unacceptable", and a real quote can still be used to back the wrong verdict.
+
+Everything happens inside one request, usually under 20 seconds. It runs in a thread pool so other requests aren't blocked, but there's no queue, so a lot of people at once would hit rate limits.
+
+The library is 30 policies from one source, and a model extracted the 543 requirements instead of me writing them by hand.
 
 ## What's next
 
