@@ -1,108 +1,155 @@
 # Document Compliance Checker
 
-Upload an operating procedure (PDF, DOCX, TXT, or MD) and it's checked against the single
-best-matching security standard from a curated library of 30 policies loaded from the
-**SANS Security Policy Templates**, via a GitHub mirror of the collection (see `standards_src/`
-for the source PDFs and `DECISIONS.md` for how the 30 were chosen from the full set). If no
-standard plausibly applies, the app says so instead of forcing a match. If one does apply, every
-requirement of that standard gets one of four verdicts — aligned, contradicted, missing, or
-flagged for review — and every quote shown alongside a verdict has been checked against the real
-document text before it's displayed.
+Upload an internal operating procedure (PDF, DOCX, TXT or Markdown) and it gets checked against a library of 30 SANS security policies, 543 requirements in total. You get a verdict for every requirement of the best-matching policy, and every quote shown as evidence has been checked against the text you uploaded.
 
-See `DESIGN.md` for the architecture, the reasoning behind the design decisions, and known
-limitations in more depth. This file covers what you need to run it.
+## The problem
 
-## Prerequisites
+Teams write internal procedures that are supposed to follow security standards, and checking one by hand against dozens of policies is slow and easy to get wrong. Pasting every policy into one LLM prompt doesn't work well either. It runs into context limits, costs a lot, and gives the model more room to invent citations.
 
-- Python 3.11 or newer. Built and tested on **Python 3.14, macOS**.
-- An OpenAI API key (`OPENAI_API_KEY`), or a key for any OpenAI-compatible gateway (point
-  `LLM_BASE_URL` at it).
-- **No Node.js or npm required** — the frontend is a single static HTML page with vanilla JS, no build step.
+## How it works
 
-## Setup
+The app finds the right policy first, then checks the requirements one policy at a time. A Python check sits between the model and the user so unverified quotes never get through.
+
+```mermaid
+flowchart LR
+    A[Upload file] --> B[Validate type and size]
+    B --> C[Extract text and chunk]
+    C --> D[Gate 1: embedding match]
+    D -->|score below 0.86| E[Return no match]
+    D -->|top 3 candidates| F[Gate 2: LLM picks the policy]
+    F --> G[Check requirements, 8 per call]
+    G --> H[Verify every quote in Python]
+    H --> I[Verdicts with evidence]
+```
+
+1. **Validation** (`extract.py`). The upload is read in 1 MB pieces, rejected past 10 MB, and never written to disk. The file type comes from the file's bytes, not its name, so a renamed file can't pass as a PDF. Documents with fewer than 200 extracted characters are rejected because they are usually scans.
+2. **Matching** (`retrieval.py`). Chunks of about 300 words are embedded with `text-embedding-ada-002` and compared against a prebuilt index of the standards. Gate 1 scores each policy by averaging its three best-matching rows and drops everything below 0.86. Gate 2 shows the top three policies and an excerpt of your document to `gpt-4.1`, which picks the one that is really about the same subject, or none.
+3. **Verification** (`verify.py`). Requirements go to the model in batches of 8, and the reply must fit a strict schema. Every verdict has to come with quotes. A Python check then confirms each quote appears in your document, ignoring curly quotes and extra whitespace. If a quote can't be found, the verdict is downgraded to `flagged_for_review`.
+
+The four verdicts:
+
+| Verdict | Meaning |
+|---|---|
+| `aligned` | The document does what the requirement says, with a quote that shows it |
+| `contradicted` | The document says something that conflicts with the requirement |
+| `missing` | The document never addresses the requirement |
+| `flagged_for_review` | The model was unsure, its output failed validation, or its quote couldn't be verified |
+
+A verified quote proves the model didn't make up the text. It does not prove the model read the text correctly. That is why flagged results exist and why a person should still look at contradicted ones.
+
+For the reasoning behind these choices, see [DESIGN.md](DESIGN.md). [DECISIONS.md](DECISIONS.md) has the decisions and trade-offs as they came up.
+
+## Run it locally
+
+You need Python 3.11 or newer (built and tested on 3.14, macOS) and an OpenAI API key.
 
 ```bash
 git clone https://github.com/Rithika345/compliance-checker.git
 cd compliance-checker
 python3 -m venv venv
-source venv/bin/activate
+source venv/bin/activate        # Windows: venv\Scripts\activate
 pip install -r backend/requirements.txt
 cp .env.example .env
-# edit .env and fill in OPENAI_API_KEY
 ```
 
-**Windows:** activate the venv with `venv\Scripts\activate` instead of `source venv/bin/activate`,
-and copy the env file with `copy .env.example .env` instead of `cp .env.example .env`. The rest of
-the steps are the same. This project was developed and tested on **macOS with Python 3.14** —
-the Windows commands above are the standard equivalents, but haven't been run/tested here.
-
-The standards library is pre-built and committed (`backend/standards_cache/`), so there's no
-ingest step to run before starting the app — `python backend/ingest.py` is only needed if you
-want to rebuild the cache from `standards_src/` (5-10 minutes of API calls, not required to use
-the app).
-
-## Run
+Open `.env` and set `OPENAI_API_KEY`. Leave `LLM_BASE_URL` blank to use the standard OpenAI API, or point it at any OpenAI-compatible gateway. Keep `EMBED_MODEL=text-embedding-ada-002`, because the prebuilt index and the 0.86 cutoff were tuned on it.
 
 ```bash
 cd backend
 uvicorn app.main:app --reload
 ```
 
-Open **http://localhost:8000** in a browser. Upload a document and click Evaluate.
+Open http://localhost:8000 and upload `test_inputs/compliant_procedure.md`. It should match **Password Protection Policy**, with 16 of 18 requirements aligned and 2 missing.
+
+The standards library is already built and committed in `backend/standards_cache/`. You only need `python backend/ingest.py` to rebuild it from `standards_src/`, which takes 5 to 10 minutes of API calls.
+
+## API
+
+Interactive docs are at http://localhost:8000/docs while the server runs.
+
+| Method and path | What it does |
+|---|---|
+| `POST /api/evaluate` | Takes a `multipart/form-data` upload in the `file` field and runs the whole pipeline |
+| `GET /api/standards` | Lists the 30 standards with their ids, titles and requirement counts |
+| `GET /api/health` | Reports that the service is up, how many standards are loaded and which chat model is configured |
+
+`POST /api/evaluate` returns:
+
+```json
+{
+  "document_name": "compliant_procedure.md",
+  "match": {
+    "matched": true,
+    "standard_id": "password-protection-policy",
+    "title": "Password Protection Policy",
+    "score": 0.89,
+    "candidates": [{ "standard_id": "...", "title": "...", "score": 0.89 }],
+    "reason": "..."
+  },
+  "counts": { "aligned": 16, "contradicted": 0, "missing": 2, "flagged_for_review": 0 },
+  "findings": [
+    {
+      "requirement_id": "password-protection-policy-01",
+      "requirement_text": "All user-level and system-level passwords must conform to the Password Construction Guidelines.",
+      "section": "4.1.1",
+      "obligation": "must",
+      "verdict": "aligned",
+      "evidence": [{ "quote": "...", "relation": "supports" }],
+      "rationale": "...",
+      "confidence": 0.9,
+      "quotes_verified": true
+    }
+  ],
+  "model": "gpt-4.1"
+}
+```
+
+The values above are shortened for readability. If no policy matches, `matched` is `false`, `findings` is empty and `reason` explains why.
+
+| Status | When |
+|---|---|
+| 200 | Evaluated, including the case where nothing matched |
+| 400 | Unsupported or corrupt file, an empty or scanned document, or a file over 10 MB |
+| 422 | The model's output couldn't be validated |
+| 503 | The model service is unavailable or rate limited |
+| 500 | Anything unexpected |
 
 ## Tests
 
-From `backend/`, with the venv active:
+From `backend/`, with the virtual environment active:
 
 ```bash
-pytest -q                    # unit tests: chunking, quote verification, reconcile,
-                              # extraction, batching -- no network calls, LLM mocked where needed
-python tests/run_regression.py   # end-to-end: calls the pipeline functions directly (no HTTP),
-                                  # runs every file in "test inputs" below against the real gateway
+pytest -q
 ```
 
-## Test inputs
+Expected output: `30 passed, 1 xfailed`. The one expected failure is the known issue described below.
 
-`test_inputs/` has the documents used throughout development to exercise every outcome the app
-can produce, plus an answer key and a set of PDF/DOCX fixtures that check the pipeline behaves
-the same regardless of upload format:
+The unit tests cover file sniffing, chunking, the quote verifier, result reconciliation and batching, with the model mocked out so no network calls happen. `python tests/run_regression.py` runs every file in `test_inputs/` through the real pipeline and needs a working API key.
 
-| File | Expected result |
+| Test input | Expected result |
 |---|---|
-| `compliant_procedure.md` | Matches **Password Protection Policy**. 16 of 18 requirements aligned, 2 legitimately missing (the two the document never had reason to address), 0 contradicted. |
-| `violations_procedure.md` | Matches **Password Protection Policy**. 3 aligned, 6 contradicted, 9 missing. Contains 7 deliberately planted violations (5 contradictions, 2 omissions) plus 2 additional correct-but-unplanned findings — see `test_inputs/violations_answer_key.md` for the full breakdown, sentence by sentence, of what was planted and why. |
-| `unrelated_document.md` | A lab-equipment checkout procedure, plainly outside security policy. No standard scores above the match threshold; the app reports no match with a reason instead of forcing a guess. |
-| `compliant_clean_desk_procedure.{md,pdf,docx}` | Format-regression fixtures: the same content in three formats, matching **Clean Desk Policy** (11/13 aligned, 2 legitimately missing) identically across all three — confirms upload format doesn't change the result when the matched standard has no close sibling. |
-| `compliant_procedure.{pdf,docx}` | The `compliant_procedure.md` content, re-flowed with markdown headings stripped. **Known, documented exception, not a bug in the usual sense:** this flattened text stably matches the wrong sibling standard, **Password Construction Guidelines**, instead of Password Protection Policy — kept as an explicit `xfail` in `backend/tests/test_known_issues.py` rather than hidden. See `DECISIONS.md` for the investigation. |
-
-Upload any of the `.md`/`.pdf`/`.docx` files at `http://localhost:8000` to see the corresponding
-UI state; screenshots of the three core outcomes are in `screenshots/`.
-
-## Model
-
-- Chat: `gpt-4.1` (JSON mode, temperature 0)
-- Embeddings: `text-embedding-ada-002` (1536 dimensions)
-- Called via the OpenAI SDK, configured with `OPENAI_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL` /
-  `EMBED_MODEL` in `.env` — defaults to the official OpenAI API, or point `LLM_BASE_URL` at any
-  OpenAI-compatible gateway.
-
-## Run with your own OpenAI key
-
-By default the app talks to the official OpenAI API: set `OPENAI_API_KEY` in `.env` and leave
-`LLM_BASE_URL` blank. To use a different OpenAI-compatible gateway instead, set `LLM_BASE_URL` to
-its base URL — `OPENAI_API_KEY` is sent as the bearer token either way.
-
-## AI-assistant usage
-
-Claude (chat) was used for design planning (`DESIGN_PLAN.md`) before the build started, and
-Claude Code was used for implementation, stage by stage, from `BUILD_PLAN.md`. Rithika reviewed
-the regression outputs at each stage, made the design decisions when tradeoffs came up, and wrote
-`DESIGN.md` herself, in her own words. Stage-by-stage notes and every decision made along the way
-are logged chronologically in `DECISIONS.md`.
+| `compliant_procedure.md` | Password Protection Policy: 16 of 18 aligned, 2 missing, 0 contradicted |
+| `violations_procedure.md` | Password Protection Policy: 3 aligned, 6 contradicted, 9 missing. It has 7 planted violations, and the answer key explains each one |
+| `unrelated_document.md` | No match. The app says so instead of forcing a guess |
+| `compliant_clean_desk_procedure` (`.md`, `.pdf`, `.docx`) | Clean Desk Policy in all three formats, so the file type doesn't change the result |
+| `compliant_procedure` (`.pdf`, `.docx`) | A known failure, described below |
 
 ## Known limitations
 
-See `DESIGN.md` for the full list, with the reasoning behind each — including the match
-threshold's empirical calibration, the standards library's curation gaps, and the sibling-policy
-confusion noted in the test inputs table above. `DECISIONS.md` has the raw, chronological record
-each one was drawn from.
+- **Stripped headings can confuse similar policies.** When the compliant procedure is flattened to PDF or DOCX without its headings, the tie-breaker picks Password Construction Guidelines instead of Password Protection Policy, even though the embedding ranked the right one higher. I kept this as an expected failure in `tests/test_known_issues.py` instead of hiding it.
+- **The 0.86 cutoff leaves very little room.** `ada-002` scores most English text between 0.80 and 0.90. On my test files, a real match and an unrelated document are less than 0.01 apart. The threshold comes from three test documents and isn't a number I can defend as general.
+- **Quote checking is substring matching.** A short quote like "accept" would pass if the document said "unacceptable". It also checks that the quote exists, not that it supports the verdict.
+- **One request does everything.** Extraction, matching and verification all happen while the user waits, usually under 20 seconds. The work runs in a thread pool so it doesn't block other requests, but there is no queue, so heavy traffic would hit rate limits.
+- **The library is small.** It has 30 policies from one source, and the 543 requirements were extracted by a model, not written by hand.
+
+## What's next
+
+- Add `/api/v1`, move the pipeline out of `main.py` into a service layer, return structured error codes, and add API tests written before the code they cover.
+- Move evaluation off the request: upload to S3, process on SQS and Lambda workers, return `202 Accepted` and let the client poll for the report.
+- Replace `ada-002` with an embedding model that spreads scores out more, and keep headings when extracting PDFs.
+
+## Standards source and AI assistance
+
+The policies come from the [SANS Security Policy Templates](https://www.sans.org/information-security-policy/), loaded from a GitHub mirror. `standards_src/` has the source PDFs.
+
+I used Claude to plan the design and Claude Code to write most of the implementation, one stage at a time. I reviewed the output at each stage, made the design decisions, and wrote DESIGN.md myself.
